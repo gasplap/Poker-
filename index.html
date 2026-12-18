@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Texas Hold'em</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%;background:#0b5d3b;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.screen{display:none;min-height:100vh;min-height:100dvh;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:18px 14px;text-align:center}
+.screen.on{display:flex}
+#table.on{justify-content:flex-start}
+h1{font-size:24px}
+.sub{font-size:14px;opacity:.8}
+.label{font-size:16px;font-weight:700}
+.big-name{font-size:30px;font-weight:800}
+.code{font-size:30px;font-weight:800;letter-spacing:5px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 20px;font-size:16px;background:#fff;color:#111;cursor:pointer}
+button.main{background:#f5b700}
+button.ghost{background:rgba(255,255,255,.15);color:#fff}
+button.danger{background:#991b1b;color:#fff}
+button:disabled{opacity:.45}
+button.sel{background:#f5b700}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+.bar{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:440px}
+.chip{min-width:54px;padding:10px 12px}
+.chip.out{background:#7f1d1d;color:#fff}
+.chip.win{background:#fde047}
+.handno{font-size:22px;font-weight:800}
+
+.card{--w:58px;width:var(--w);aspect-ratio:5/7.2;background:#fff;color:#111;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.45);font-weight:700;pointer-events:none;flex:0 0 auto}
+.card.red{color:#c0182b}
+.card .r,.card .s{font-size:calc(var(--w)*.38);line-height:1}
+.card.back{background:repeating-linear-gradient(45deg,#1e3a8a 0 6px,#2563eb 6px 12px);border:3px solid #fff}
+.card.empty{background:rgba(255,255,255,.12);box-shadow:none;border:2px dashed rgba(255,255,255,.35)}
+.board{display:flex;gap:6px;justify-content:center;padding:10px;background:rgba(0,0,0,.25);border-radius:14px}
+.board .card{--w:min(58px,16vw)}
+.hand{display:flex;gap:10px;padding:6px;border-radius:12px;touch-action:none;cursor:pointer;justify-content:center}
+.hand .card{--w:66px}
+#pHand .card{--w:min(130px,38vw)}
+.hand.folded .card{opacity:.35;filter:grayscale(1)}
+.mine{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:6px;padding-top:12px;border-top:1px solid rgba(255,255,255,.2);width:100%;max-width:440px}
+#tMsg{font-size:16px;font-weight:700;min-height:20px}
+.res{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.25);width:100%;max-width:440px;font-weight:700;font-size:14px}
+.res.win{outline:3px solid #fde047}
+.res .mini{display:flex;gap:4px}
+.res .card{--w:34px}
+#tResults{display:flex;flex-direction:column;gap:6px;width:100%;align-items:center}
+.manual{display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px;background:rgba(0,0,0,.25);border-radius:14px;max-width:440px}
+input{font:inherit;font-size:24px;font-weight:800;text-align:center;letter-spacing:5px;width:150px;padding:10px;border-radius:10px;border:0;text-transform:uppercase;user-select:text;-webkit-user-select:text}
+</style>
+</head>
+<body>
+
+<!-- Accueil : choisir son rôle -->
+<div class="screen on" id="home">
+  <h1>Texas Hold'em</h1>
+  <div class="sub">Chacun ouvre ce lien sur son téléphone</div>
+  <button class="main" data-a="gohost">Je suis la table (Joueur 1)</button>
+  <div class="sub">ou je suis :</div>
+  <div class="row" id="seatPick"></div>
+</div>
+
+<!-- Création de partie (table) -->
+<div class="screen" id="setup">
+  <h1>Partie</h1>
+  <div class="sub">Nombre de joueurs</div>
+  <div class="row" id="nPick"></div>
+  <button class="main" data-a="start">Nouvelle partie</button>
+  <button id="resumeBtn" data-a="resume" style="display:none"></button>
+  <button class="ghost" data-a="home">Retour</button>
+</div>
+
+<!-- Table : le jeu + les cartes du Joueur 1 -->
+<div class="screen" id="table">
+  <div class="bar">
+    <div style="text-align:left"><div class="sub">Code</div><div class="code" id="tCode"></div></div>
+    <div style="text-align:center"><div class="sub">Main</div><div class="code" id="tHandNo"></div></div>
+    <button class="ghost" data-a="menu">Menu</button>
+  </div>
+  <div class="sub" id="tInfo"></div>
+  <div class="board" id="tBoard"></div>
+  <div id="tMsg"></div>
+  <button class="main" id="tBtn" data-a="next"></button>
+  <div class="sub">Touchez un joueur pour le coucher (ou l'annuler)</div>
+  <div class="row" id="tChips"></div>
+  <div id="tResults"></div>
+  <div class="mine">
+    <div class="label">Tes cartes (Joueur 1)</div>
+    <div class="hand" data-hold="1" id="tHand"></div>
+    <div class="sub">Maintiens pour voir</div>
+    <button class="danger" data-a="foldme" id="tFold">Se coucher</button>
+  </div>
+</div>
+
+<!-- Joueur : uniquement ses 2 cartes -->
+<div class="screen" id="player">
+  <div class="big-name" id="pName"></div>
+  <div class="manual">
+    <div class="sub">Code affiché sur la table</div>
+    <input id="pCode" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off">
+    <div class="sub">Garde le même numéro de main que la table</div>
+    <div class="row"><button data-a="hminus">−</button><span class="handno" id="pHandNo"></span><button data-a="hplus">+</button></div>
+  </div>
+  <div class="hand" data-hold="1" id="pHand"></div>
+  <div class="label" id="pHint"></div>
+  <button class="danger" data-a="pfold" id="pFold">Se coucher</button>
+  <button class="ghost" data-a="home">Changer de place</button>
+</div>
+
+<script>
+// ---------- Constantes ----------
+const MAXP = 8;                                    // nombre maximal de joueurs
+const SYM = {S:'♠', H:'♥', D:'♦', C:'♣'};          // symbole de chaque couleur
+const FACE = {11:'J', 12:'Q', 13:'K', 14:'A'};      // affichage des figures
+const HANDS = ['Carte haute','Paire','Deux paires','Brelan','Quinte','Couleur','Full','Carré','Quinte flush'];
+const STEPS = ['Flop','Turn','River','Montrer les mains','Nouvelle main']; // libellé du bouton selon la phase
+const SHOWN = [0, 3, 4, 5, 5];                     // cartes communes visibles selon la phase
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';  // caractères possibles du code de partie
+const BACK = '<div class="card back"></div>';
+const $ = id => document.getElementById(id);
+
+// ---------- Variables d'état ----------
+let screen = 'home';      // écran affiché : home, setup, table, player
+let G = null;             // partie côté table : {code, hand, n, phase, shown, folds, prev}
+                          //   code = code de la partie, hand = numéro de main, n = nb de joueurs,
+                          //   phase = 0 préflop, 1 flop, 2 turn, 3 river, 4 main terminée,
+                          //   shown = cartes communes visibles, folds[p] = joueur p couché,
+                          //   prev = phase d'avant si la main s'est finie parce que tout le monde s'est couché
+let setupN = 4;           // nombre de joueurs choisi pour une nouvelle partie
+let mySeat = 1;           // place du joueur sur ce téléphone (0 = Joueur 1, la table)
+let pCode = '';           // code de partie saisi par le joueur
+let pHand = 1;            // numéro de main suivi par le joueur
+let pFolded = false;      // le joueur s'est couché sur cette main
+let peeking = false;      // true pendant que le doigt est posé sur ses cartes
+const holds = new Set();  // doigts posés sur les cartes
+
+// ---------- Stockage local ----------
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem('poker.' + k)); } catch (e) { return null; } },
+  set(k, v){ try { localStorage.setItem('poker.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+// ---------- Paquet mélangé à partir du code (identique sur tous les téléphones) ----------
+function xmur3(str){
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+  h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909);
+  return (h ^= h >>> 16) >>> 0;
+}
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function deckFor(code, hand){
+  const rnd = mulberry32(xmur3(code + '#' + hand));
+  const a = [];
+  for (const s of ['S','H','D','C']) for (let r = 2; r <= 14; r++) a.push({r, s});
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const holeOf = (deck, p) => [deck[2 * p], deck[2 * p + 1]]; // cartes du joueur p
+const boardOf = deck => deck.slice(16, 21);                 // 5 cartes communes
+function newCode(){
+  const b = new Uint8Array(4);
+  crypto.getRandomValues(b);
+  return Array.from(b, x => ALPHA[x % 32]).join('');
+}
+
+// ---------- Évaluation des mains ----------
+function eval5(c){
+  const r = c.map(x => x.r).sort((a, b) => b - a);
+  const flush = c.every(x => x.s === c[0].s);
+  const cnt = {};
+  r.forEach(v => cnt[v] = (cnt[v] || 0) + 1);
+  const groups = Object.keys(cnt).map(Number).sort((a, b) => (cnt[b] - cnt[a]) || (b - a));
+  const counts = groups.map(g => cnt[g]);
+  let sh = 0;
+  if (groups.length === 5) {
+    if (r[0] - r[4] === 4) sh = r[0];
+    else if (r[0] === 14 && r[1] === 5) sh = 5;
+  }
+  if (sh && flush) return [8, sh];
+  if (counts[0] === 4) return [7, groups[0], groups[1]];
+  if (counts[0] === 3 && counts[1] === 2) return [6, groups[0], groups[1]];
+  if (flush) return [5, ...r];
+  if (sh) return [4, sh];
+  if (counts[0] === 3) return [3, ...groups];
+  if (counts[0] === 2 && counts[1] === 2) return [2, ...groups];
+  if (counts[0] === 2) return [1, ...groups];
+  return [0, ...r];
+}
+function best7(cards){
+  let best = null;
+  for (let i = 0; i < 7; i++) for (let j = i + 1; j < 7; j++) {
+    const sc = eval5(cards.filter((_, k) => k !== i && k !== j));
+    if (!best || cmp(sc, best) > 0) best = sc;
+  }
+  return best;
+}
+function cmp(a, b){
+  for (let k = 0; k < Math.max(a.length, b.length); k++) {
+    const x = a[k] ?? 0, y = b[k] ?? 0;
+    if (x !== y) return x - y;
+  }
+  return 0;
+}
+
+// ---------- Table ----------
+function loadSavedGame(){
+  const s = store.get('game');
+  if (!s || typeof s.code !== 'string' || !/^[A-Z2-9]{4}$/.test(s.code)) return null;
+  const n = Number(s.n), hand = Number(s.hand), phase = Number(s.phase);
+  if (!Number.isInteger(n) || n < 2 || n > MAXP || !Number.isInteger(hand) || hand < 1) return null;
+  const ph = Number.isInteger(phase) && phase >= 0 && phase <= 4 ? phase : 0;
+  return {
+    code: s.code, hand, n, phase: ph,
+    shown: [0,3,4,5].includes(s.shown) ? s.shown : SHOWN[ph],
+    folds: Array.from({length: n}, (_, i) => Array.isArray(s.folds) && s.folds[i] === true),
+    prev: Number.isInteger(s.prev) && s.prev >= 0 && s.prev <= 3 ? s.prev : null
+  };
+}
+function startGame(n){
+  G = {code: newCode(), hand: 1, n, phase: 0, shown: 0, folds: Array(n).fill(false), prev: null};
+  becomeHost();
+}
+function becomeHost(){
+  store.set('role', 'host');
+  saveHost();
+  show('table');
+}
+function saveHost(){
+  store.set('game', G);
+  if (screen === 'table') renderTable();
+}
+function next(){
+  if (G.phase === 4) { G.hand++; G.phase = 0; G.shown = 0; G.folds = Array(G.n).fill(false); G.prev = null; }
+  else if (G.phase < 3) { G.phase++; G.shown = SHOWN[G.phase]; }
+  else G.phase = 4;
+  saveHost();
+}
+function setFold(s, v){
+  if (!G || s < 0 || s >= G.n) return;
+  if (G.phase === 4 && G.prev === null) return; // main déjà terminée
+  if (G.folds[s] === v) return;
+  G.folds[s] = v;
+  const active = G.folds.filter(f => !f).length;
+  if (active <= 1 && G.phase < 4) { G.prev = G.phase; G.phase = 4; }       // il ne reste qu'un joueur
+  else if (active > 1 && G.prev !== null) { G.phase = G.prev; G.prev = null; } // erreur annulée
+  saveHost();
+}
+function results(){
+  const deck = deckFor(G.code, G.hand), board = boardOf(deck);
+  const active = [...Array(G.n).keys()].filter(p => !G.folds[p]);
+  if (active.length === 0) return {msg: "Tout le monde s'est couché", rows: [], winners: []};
+  if (active.length === 1) return {msg: `Joueur ${active[0] + 1} gagne (les autres se sont couchés)`, rows: [], winners: active};
+  const sc = active.map(p => best7(holeOf(deck, p).concat(board)));
+  let best = sc[0];
+  sc.forEach(s => { if (cmp(s, best) > 0) best = s; });
+  const winners = active.filter((p, i) => cmp(sc[i], best) === 0);
+  const msg = winners.length === 1
+    ? `Joueur ${winners[0] + 1} gagne : ${HANDS[best[0]]}`
+    : `Égalité : joueurs ${winners.map(i => i + 1).join(' et ')} (${HANDS[best[0]]})`;
+  const rows = active.map((p, i) => ({p, cards: holeOf(deck, p), name: HANDS[sc[i][0]], win: winners.includes(p)}));
+  return {msg, rows, winners};
+}
+
+// ---------- Joueur ----------
+function enterPlayer(s){
+  mySeat = s;
+  store.set('role', 'player'); store.set('seat', s);
+  show('player');
+}
+const codeOk = () => /^[A-Z2-9]{4}$/.test(pCode);
+function setPlayerHand(h){
+  pHand = Math.max(1, h); pFolded = false; // nouvelle main : on n'est plus couché
+  store.set('mhand', pHand);
+  renderPlayer();
+}
+
+// ---------- Affichage ----------
+function cardHTML(c){
+  const red = c.s === 'H' || c.s === 'D';
+  return `<div class="card ${red ? 'red' : ''}"><div class="r">${FACE[c.r] || c.r}</div><div class="s">${SYM[c.s]}</div></div>`;
+}
+function show(id){
+  screen = id;
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  if (id === 'setup') renderSetup();
+  if (id === 'table') renderTable();
+  if (id === 'player') renderPlayer();
+}
+function renderHome(){
+  $('seatPick').innerHTML = [...Array(MAXP - 1)].map((_, i) =>
+    `<button data-a="seat" data-s="${i + 1}">Joueur ${i + 2}</button>`).join('');
+}
+function renderSetup(){
+  $('nPick').innerHTML = [2,3,4,5,6,7,8].map(n =>
+    `<button class="chip ${n === setupN ? 'sel' : ''}" data-a="npick" data-n="${n}">${n}</button>`).join('');
+  const saved = G || loadSavedGame();
+  const rb = $('resumeBtn');
+  rb.style.display = saved ? '' : 'none';
+  if (saved) rb.textContent = `Reprendre la partie ${saved.code} (main ${saved.hand})`;
+}
+function renderTable(){
+  if (!G) return;
+  const deck = deckFor(G.code, G.hand), b = boardOf(deck);
+  $('tCode').textContent = G.code;
+  $('tHandNo').textContent = G.hand;
+  $('tInfo').textContent = `${G.n} joueurs · chacun entre ce code et suit le numéro de main`;
+  $('tBoard').innerHTML = [0,1,2,3,4].map(i => i < G.shown ? cardHTML(b[i]) : '<div class="card empty"></div>').join('');
+  const res = G.phase === 4 ? results() : null;
+  $('tMsg').textContent = res ? res.msg : '';
+  $('tBtn').textContent = STEPS[G.phase];
+  const locked = G.phase === 4 && G.prev === null;
+  $('tChips').innerHTML = G.folds.map((f, p) => {
+    const win = res && res.winners.includes(p) ? ' win' : '';
+    return `<button class="chip${f ? ' out' : ''}${win}" data-a="chip" data-s="${p}" ${locked ? 'disabled' : ''}>J${p + 1}${f ? ' ✕' : ''}</button>`;
+  }).join('');
+  $('tResults').innerHTML = res ? res.rows.map(r =>
+    `<div class="res${r.win ? ' win' : ''}"><span>Joueur ${r.p + 1}</span><div class="mini">${r.cards.map(cardHTML).join('')}</div><span>${r.name}</span></div>`).join('') : '';
+  const fb = $('tFold');
+  fb.textContent = G.folds[0] ? 'Revenir en jeu' : 'Se coucher';
+  fb.disabled = locked;
+  renderMyHand();
+}
+function renderMyHand(){
+  if (!G) return;
+  const h = $('tHand');
+  h.classList.toggle('folded', G.folds[0]);
+  h.innerHTML = holeOf(deckFor(G.code, G.hand), 0).map(c => peeking ? cardHTML(c) : BACK).join('');
+}
+function renderPlayer(){
+  $('pName').textContent = `Joueur ${mySeat + 1}`;
+  $('pHandNo').textContent = `Main ${pHand}`;
+  const fb = $('pFold');
+  fb.style.display = codeOk() ? '' : 'none';
+  fb.textContent = pFolded ? 'Revenir en jeu' : 'Se coucher';
+  renderPlayerHand();
+}
+function renderPlayerHand(){
+  const h = $('pHand');
+  h.classList.toggle('folded', pFolded);
+  h.innerHTML = codeOk()
+    ? holeOf(deckFor(pCode, pHand), mySeat).map(c => peeking ? cardHTML(c) : BACK).join('')
+    : BACK + BACK;
+  $('pHint').textContent = !codeOk() ? 'Entre le code de la table'
+    : pFolded ? 'Couché : annonce-le à la table' : 'Maintiens pour voir';
+}
+
+// ---------- Événements ----------
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]');
+  if (!b || b.disabled) return;
+  const a = b.dataset.a;
+  if (a === 'gohost') show('setup');
+  else if (a === 'seat') enterPlayer(+b.dataset.s);
+  else if (a === 'npick') { setupN = +b.dataset.n; renderSetup(); }
+  else if (a === 'start') startGame(setupN);
+  else if (a === 'resume') { G = G || loadSavedGame(); if (G) becomeHost(); }
+  else if (a === 'home') { store.set('role', null); show('home'); }
+  else if (a === 'menu') show('setup');
+  else if (a === 'next') next();
+  else if (a === 'chip') setFold(+b.dataset.s, !G.folds[+b.dataset.s]);
+  else if (a === 'foldme') setFold(0, !G.folds[0]);
+  else if (a === 'pfold') { pFolded = !pFolded; renderPlayer(); }
+  else if (a === 'hminus') setPlayerHand(pHand - 1);
+  else if (a === 'hplus') setPlayerHand(pHand + 1);
+});
+$('pCode').addEventListener('input', e => {
+  const v = e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 4);
+  if (e.target.value !== v) e.target.value = v;
+  if (v !== pCode) { pCode = v; store.set('mcode', v); setPlayerHand(1); } // nouveau code = nouvelle partie
+});
+
+// Maintenir le doigt sur ses cartes pour les voir
+function setPeek(v){
+  if (peeking === v) return;
+  peeking = v;
+  if (screen === 'table') renderMyHand();
+  else if (screen === 'player') renderPlayerHand();
+}
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('[data-hold]')) return;
+  e.preventDefault();
+  holds.add(e.pointerId); setPeek(true);
+});
+const release = e => { if (holds.delete(e.pointerId) && holds.size === 0) setPeek(false); };
+window.addEventListener('pointerup', release);
+window.addEventListener('pointercancel', release);
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- Démarrage ----------
+const sc = store.get('mcode');
+pCode = typeof sc === 'string' ? sc.replace(/[^A-Z2-9]/g, '').slice(0, 4) : '';
+const sh = store.get('mhand');
+pHand = Number.isInteger(sh) && sh > 0 ? sh : 1;
+$('pCode').value = pCode;
+renderHome();
+const savedRole = store.get('role'), savedSeat = store.get('seat');
+if (savedRole === 'host' && (G = loadSavedGame())) show('table');
+else if (savedRole === 'player' && Number.isInteger(savedSeat) && savedSeat >= 1 && savedSeat < MAXP) enterPlayer(savedSeat);
+else show('home');
+</script>
+</body>
+</html>
